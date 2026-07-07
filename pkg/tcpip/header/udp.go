@@ -140,7 +140,15 @@ func (b UDP) SetSourcePortWithChecksumUpdate(new uint16) {
 	}
 	old := b.SourcePort()
 	b.SetSourcePort(new)
-	b.SetChecksum(^checksumUpdate2ByteAlignedUint16(^b.Checksum(), old, new))
+	xsum := ^checksumUpdate2ByteAlignedUint16(^b.Checksum(), old, new)
+	// RFC 768:
+	// If the computed checksum is zero, it is transmitted as all ones.
+	// An all zero transmitted checksum value means that
+	// the transmitter generated no checksum.
+	if xsum == 0 {
+		xsum = 0xFFFF
+	}
+	b.SetChecksum(xsum)
 }
 
 // SetDestinationPortWithChecksumUpdate implements ChecksummableTransport.
@@ -151,12 +159,16 @@ func (b UDP) SetDestinationPortWithChecksumUpdate(new uint16) {
 	}
 	old := b.DestinationPort()
 	b.SetDestinationPort(new)
-	b.SetChecksum(^checksumUpdate2ByteAlignedUint16(^b.Checksum(), old, new))
+	xsum := ^checksumUpdate2ByteAlignedUint16(^b.Checksum(), old, new)
+	if xsum == 0 {
+		xsum = 0xFFFF
+	}
+	b.SetChecksum(xsum)
 }
 
 // UpdateChecksumPseudoHeaderAddress implements ChecksummableTransport.
 func (b UDP) UpdateChecksumPseudoHeaderAddress(old, new tcpip.Address, fullChecksum bool) {
-	if b.Checksum() == 0 {
+	if fullChecksum && b.Checksum() == 0 {
 		return
 	}
 	xsum := b.Checksum()
@@ -167,6 +179,13 @@ func (b UDP) UpdateChecksumPseudoHeaderAddress(old, new tcpip.Address, fullCheck
 	xsum = checksumUpdate2ByteAlignedAddress(xsum, old, new)
 	if fullChecksum {
 		xsum = ^xsum
+		// RFC 768:
+		// If the computed checksum is zero, it is transmitted as all ones.
+		// An all zero transmitted checksum value means that
+		// the transmitter generated no checksum.
+		if xsum == 0 {
+			xsum = 0xFFFF
+		}
 	}
 
 	b.SetChecksum(xsum)
